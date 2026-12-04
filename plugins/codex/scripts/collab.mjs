@@ -8,6 +8,7 @@ import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { denyProfileArgs } from "./lib/deny-profile.mjs"; // fork-only file, not upstream lib
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const PROTOCOL_TEMPLATE = path.join(path.dirname(SCRIPT_PATH), "..", "prompts", "collab-protocol.md");
@@ -367,25 +368,24 @@ function cmdRun(mainRoot, flags) {
   const logFile = path.join(paths.logs, `${assignment.issue}-${stamp}.log`);
   const finalFile = path.join(paths.logs, `${assignment.issue}-${stamp}-final.md`);
   // A linked worktree's git metadata (index, refs, objects) lives under the main
-  // checkout's .git — commits from the worktree need it writable. `exec resume`
-  // has no -s/-C/--add-dir flags, so the same sandbox is expressed via -c
-  // overrides there; a resumed session keeps its original workdir.
-  const extraRoots = [paths.dir, path.join(mainRoot, ".git")];
+  // checkout's .git — commits from the worktree need it writable, so the collab dir,
+  // that .git and the worktree's own gitdir (which :workspace keeps read-only) are
+  // write entries in the machine's lane deny profile, given as -c overrides for exec
+  // and exec resume alike (a -s flag would replace the profile); a resumed session
+  // keeps its original workdir.
+  const gitDir = git(assignment.worktree, ["rev-parse", "--absolute-git-dir"]).stdout.trim();
+  const extraRoots = [paths.dir, path.join(mainRoot, ".git"), gitDir];
+  let profile;
+  try {
+    profile = denyProfileArgs("lane", extraRoots);
+  } catch (error) {
+    fail(error.message);
+  }
   const args = ["exec"];
   if (resumeSession) {
-    args.push(
-      "resume",
-      resumeSession,
-      "-c",
-      'sandbox_mode="workspace-write"',
-      "-c",
-      `sandbox_workspace_write.writable_roots=${JSON.stringify(extraRoots)}`
-    );
+    args.push("resume", resumeSession, ...profile);
   } else {
-    args.push("-s", "workspace-write", "-C", assignment.worktree);
-    for (const root of extraRoots) {
-      args.push("--add-dir", root);
-    }
+    args.push(...profile, "-C", assignment.worktree);
   }
   args.push("-o", finalFile);
   if (typeof flags.effort === "string") {

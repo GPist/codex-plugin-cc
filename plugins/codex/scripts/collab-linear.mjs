@@ -24,6 +24,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join, basename, dirname } from 'node:path';
+import { denyProfileArgs, profileKind } from './lib/deny-profile.mjs';
 
 const die = (msg) => { console.error(`[collab-linear] ${msg}`); process.exit(1); };
 const sh = (cmd, args, opts = {}) => {
@@ -90,9 +91,14 @@ switch (cmd) {
     mkdirSync(logDir, { recursive: true });
     const logFile = join(logDir, `${slug}-${new Date().toISOString().replace(/[:.]/g, '-')}.md`);
 
+    const kind = profileKind(sandbox);
+    // Commits from the worktree write the main checkout's .git and the worktree's own gitdir (read-only under
+    // :workspace), so an editing run gets both as write entries in the deny profile.
+    const write = kind === 'lane' ? [join(REPO, '.git'), shOk('git', ['-C', wt, 'rev-parse', '--absolute-git-dir'])] : [];
+    let profile;
+    try { profile = denyProfileArgs(kind, write); } catch (e) { die(e.message); }
     const args = [
-      'exec', '--skip-git-repo-check', '-C', wt, '-s', sandbox,
-      '--add-dir', join(REPO, '.git'),
+      'exec', '--skip-git-repo-check', '-C', wt, ...profile,
       // Linear WRITES (comments, state) need approval by default and are auto-rejected in
       // non-interactive exec — auto-approve them for teamlet runs only, never globally.
       '-c', 'mcp_servers.linear.default_tools_approval_mode="auto"',

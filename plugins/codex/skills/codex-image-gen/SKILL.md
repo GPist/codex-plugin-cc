@@ -11,14 +11,16 @@ model has a native image-generation tool, exposed headlessly through `codex exec
 ## Invocation contract
 
 ```
-codex exec -m gpt-6-luna -c model_reasoning_effort=high -C <target-dir> \
-  --sandbox workspace-write [--skip-git-repo-check] \
+codex exec -m gpt-6-luna -c model_reasoning_effort=high \
+  -c features.multi_agent_v2.max_concurrent_threads_per_session=1 \
+  $(node ~/.claude/hooks/codex-guard/codex-deny.mjs lane) -C <target-dir> [--skip-git-repo-check] \
   "<image brief>. Save as <name>.png in the current directory. Reply DONE when written." \
   < /dev/null
 ```
 
-- `--sandbox workspace-write` is REQUIRED. The default sandbox is read-only and
-  cannot save into the workspace.
+- `$(node ~/.claude/hooks/codex-guard/codex-deny.mjs lane)`, unquoted, is REQUIRED: the
+  lane deny profile can save into the workspace, and the `codex-guard` hook refuses
+  `--sandbox` and any run without the profile and the one-thread limit.
 - `-C <target-dir>` is the directory that receives the files.
 - `< /dev/null` closes stdin; a headless run with stdin left open can hang.
 - `--skip-git-repo-check` when the cwd is not a git repo (scratchpads, temp dirs).
