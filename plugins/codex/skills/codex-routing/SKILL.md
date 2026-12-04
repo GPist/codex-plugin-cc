@@ -9,7 +9,7 @@ Choose model and effort explicitly on every call. Escalate when uncertainty or c
 
 ## Models and effort
 
-Flag: `-c model_reasoning_effort=<level>`. Sandbox `-s read-only` unless writes are the point.
+Flag: `-c model_reasoning_effort=<level>`. Sandbox: `$(node ~/.claude/hooks/codex-guard/codex-deny.mjs read)`, unquoted, or `lane` when writes are the point; never `-s`, which replaces that deny profile (the `codex-guard` hook refuses it).
 
 | Model | Effort | Use |
 |---|---|---|

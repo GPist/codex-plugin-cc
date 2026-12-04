@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { denyProfileArgs } from './lib/deny-profile.mjs';
 
 const HOME = homedir();
 const PROJECTS = join(HOME, '.claude', 'projects');
@@ -192,8 +193,10 @@ const writeMeta = (status) => {
 try { writeFileSync(join(LOG_DIR, 'prompt.txt'), prompt); } catch {}
 
 const outFile = join(LOG_DIR, 'output.txt');
+let profile;
+try { profile = denyProfileArgs('read'); } catch (e) { writeMeta('no-profile'); done(`[codex-advisor] ${e.message}\n[codex-advisor] log: ${LOG_DIR}`); }
 const r = spawnSync('codex', [
-  'exec', '--skip-git-repo-check', '-m', MODEL, '-s', 'read-only',
+  'exec', '--skip-git-repo-check', '-m', MODEL, ...profile,
   '-c', `model_reasoning_effort=${EFFORT}`,
   '-o', outFile, '-',
 ], { input: prompt, cwd: REPO_ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
